@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>迷你吃雞大逃殺 V2.0</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #1a1a1a;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            cursor: crosshair;
+        }
+        canvas {
+            display: block;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        .hud-element {
+            position: absolute;
+            color: white;
+            text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+            font-weight: bold;
+            font-family: 'Arial Black', sans-serif;
+        }
+        #health-bar-container {
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 400px;
+            height: 25px;
+            background: rgba(0, 0, 0, 0.6);
+            border: 3px solid #333;
+            border-radius: 15px;
+            overflow: hidden;
+        }
+        #health-bar {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #ff3333, #ffaa00, #00ff00);
+            width: 100%;
+            transition: width 0.1s linear;
+        }
+        #weapon-info {
+            bottom: 30px;
+            right: 30px;
+            text-align: right;
+        }
+        #weapon-name {
+            font-size: 32px;
+            color: #ffcc00;
+            text-transform: uppercase;
+        }
+        #ammo-display {
+            font-size: 40px;
+            color: #fff;
+        }
+        #alive-count {
+            top: 20px;
+            right: 20px;
+            font-size: 28px;
+            background: rgba(0,0,0,0.6);
+            padding: 10px 20px;
+            border-radius: 8px;
+            border-left: 5px solid #ffcc00;
+        }
+        #message-area {
+            top: 15%;
+            width: 100%;
+            text-align: center;
+            font-size: 24px;
+            color: #ffcc00;
+            text-shadow: 2px 2px 4px #000;
+            transition: opacity 0.3s;
+        }
+        #kill-feed {
+            top: 20px;
+            left: 20px;
+            font-size: 16px;
+            color: rgba(255,255,255,0.8);
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .kill-msg {
+            background: rgba(0,0,0,0.4);
+            padding: 5px 10px;
+            border-radius: 4px;
+            animation: fadeOut 5s forwards;
+        }
+        @keyframes fadeOut {
+            0% { opacity: 1; }
+            80% { opacity: 1; }
+            100% { opacity: 0; display: none; }
+        }
+        #start-screen, #game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            pointer-events: auto;
+            z-index: 10;
+        }
+        .btn {
+            padding: 15px 50px;
+            font-size: 24px;
+            background: linear-gradient(to bottom, #ffcc00, #ff9900);
+            border: none;
+            color: #000;
+            cursor: pointer;
+            margin-top: 30px;
+            border-radius: 5px;
+            font-weight: 900;
+            text-transform: uppercase;
+            box-shadow: 0 5px 0 #cc7a00;
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .btn:hover {
+            filter: brightness(1.1);
+            transform: translateY(-2px);
+            box-shadow: 0 7px 0 #cc7a00;
+        }
+        .btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 3px 0 #cc7a00;
+        }
+        h1 {
+            font-size: 72px;
+            margin-bottom: 10px;
+            color: #ffcc00;
+            font-style: italic;
+            text-transform: uppercase;
+        }
+        .hidden { display: none !important; }
+        
+        /* Loot Popup */
+        .loot-label {
+            position: absolute;
+            background: rgba(0,0,0,0.7);
+            color: white;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            pointer-events: none;
+            transform: translate(-50%, -150%);
+            white-space: nowrap;
+            border: 1px solid #aaa;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="ui-layer">
+        <div id="kill-feed" class="hud-element"></div>
+        <div id="alive-count" class="hud-element">生存: <span id="alive-num">50</span></div>
+        <div id="message-area" class="hud-element"></div>
+        
+        <div id="weapon-info" class="hud-element">
+            <div id="weapon-name">Pistol</div>
+            <div id="ammo-display"><span id="ammo-num">15</span> <span style="font-size:20px;color:#aaa">/ ∞</span></div>
+        </div>
+        
+        <div id="health-bar-container" class="hud-element">
+            <div id="health-bar"></div>
+        </div>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="start-screen">
+        <h1>BATTLE ROYALE V2</h1>
+        <p style="font-size: 20px; color: #aaa;">WASD 移動 | 滑鼠 射擊 | F 拾取 | R 換彈</p>
+        <p style="color: #4caf50; margin-top: 10px;">★ 新增: AK47, 散彈槍, 狙擊槍 & 畫面震動 ★</p>
+        <button class="btn" onclick="startGame()">跳傘入場</button>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="game-over-screen" class="hidden">
+        <h1 id="end-title">大吉大利，今晚吃雞!</h1>
+        <p id="end-reason" style="font-size: 24px;">WINNER WINNER CHICKEN DINNER</p>
+        <p style="font-size: 20px; margin-top: 20px;">擊殺數: <span id="kill-count" style="color: red; font-weight: bold;">0</span></p>
+        <button class="btn" onclick="startGame()">再來一局</button>
+    </div>
+
+    <script>
+        // --- Configuration ---
+        const CONFIG = {
+            worldSize: 3500,
+            botCount: 49,
+            tileSize: 200,
+            zoneDamage: 10
+        };
+
+        const WEAPONS = {
+            pistol: { name: 'Pistol', damage: 15, range: 600, spread: 0.05, fireRate: 0.4, ammo: 15, color: '#999', auto: false, count: 1, speed: 1200 },
+            ak47:   { name: 'AK-47', damage: 12, range: 800, spread: 0.1, fireRate: 0.1, ammo: 30, color: '#ff9900', auto: true, count: 1, speed: 1400 },
+            shotgun:{ name: 'Shotgun', damage: 8, range: 350, spread: 0.3, fireRate: 0.8, ammo: 5, color: '#cc0000', auto: false, count: 6, speed: 1100 },
+            sniper: { name: 'AWP', damage: 95, range: 1200, spread: 0.0, fireRate: 1.5, ammo: 5, color: '#00ff00', auto: false, count: 1, speed: 2500 }
+        };
+
+        // --- Globals ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let gameActive = false;
+        let lastTime = 0;
+        let screenShake = 0;
+        
+        // Camera
+        let camera = { x: 0, y: 0, zoom: 1 };
+        let cameraTarget = { x: 0, y: 0 };
+        
+        // Input
+        let mouse = { x: 0, y: 0, down: false };
+        let keys = {};
+
+        // Game Objects
+        let player;
+        let entities = []; // bots + player
+        let bullets = [];
+        let particles = [];
+        let items = [];
+        let obstacles = [];
+        let zone = {};
+        
+        // UI State
+        let killFeed = [];
+
+        // --- Classes ---
+
+        class Vector {
+            static dist(x1, y1, x2, y2) { return Math.hypot(x2-x1, y2-y1); }
+        }
+
+        class Entity {
+            constructor(x, y, radius) {
+                this.x = x;
+                this.y = y;
+                this.radius = radius;
+                this.dead = false;
+            }
+        }
+
+        class Character extends Entity {
+            constructor(x, y, isBot) {
+                super(x, y, 22);
+                this.isBot = isBot;
+                this.health = 100;
+                this.maxHealth = 100;
+                this.speed = 220;
+                this.angle = 0;
+                this.color = isBot ? `hsl(${Math.random()*360}, 60%, 50%)` : '#ffcc00';
+                
+                // Weapon State
+                this.weaponKey = isBot ? this.getRandomWeaponKey() : 'pistol';
+                this.weapon = WEAPONS[this.weaponKey];
+                this.ammo = this.weapon.ammo;
+                this.shootCooldown = 0;
+                this.reloadTimer = 0;
+                this.kills = 0;
+
+                // Visuals
+                this.walkAnim = 0;
+                this.muzzleFlash = 0;
+
+                // AI
+                if(isBot) {
+                    this.aiState = 'wander';
+                    this.aiTimer = 0;
+                    this.targetX = x;
+                    this.targetY = y;
+                    this.targetEntity = null;
+                }
+            }
+
+            getRandomWeaponKey() {
+                const r = Math.random();
+                if(r < 0.6) return 'pistol';
+                if(r < 0.8) return 'shotgun';
+                if(r < 0.95) return 'ak47';
+                return 'sniper';
+            }
+
+            equip(weaponKey) {
+                this.weaponKey = weaponKey;
+                this.weapon = WEAPONS[weaponKey];
+                this.ammo = this.weapon.ammo;
+                this.reloadTimer = 0;
+                if(!this.isBot) {
+                    updateWeaponUI();
+                    addMessage(`裝備 ${this.weapon.name}`);
+                }
+            }
+
+            update(dt) {
+                if (this.dead) return;
+
+                // Cooldowns
+                if (this.shootCooldown > 0) this.shootCooldown -= dt;
+                if (this.reloadTimer > 0) {
+                    this.reloadTimer -= dt;
+                    if (this.reloadTimer <= 0) this.ammo = this.weapon.ammo;
+                }
+                if (this.muzzleFlash > 0) this.muzzleFlash -= dt * 10;
+
+                // Movement Animation
+                if (this.vx || this.vy) this.walkAnim += dt * 10;
+
+                // Zone Damage
+                const d = Vector.dist(this.x, this.y, zone.x, zone.y);
+                if (d > zone.radius) {
+                    this.takeDamage(CONFIG.zoneDamage * dt, null, 'zone');
+                }
+
+                if (this.isBot) this.updateAI(dt);
+            }
+
+            takeDamage(amount, attacker, type) {
+                this.health -= amount;
+                
+                // Blood Effect
+                for(let i=0; i<3; i++) {
+                    particles.push(new Particle(this.x, this.y, '#aa0000', 3, 0.5));
+                }
+
+                if (!this.isBot && type !== 'zone') {
+                    screenShake = 5;
+                    updateHealthUI();
+                }
+
+                if (this.health <= 0) {
+                    this.die(attacker, type);
+                }
+            }
+
+            die(attacker, type) {
+                this.dead = true;
+                
+                // Death Explosion
+                for(let i=0; i<20; i++) {
+                    particles.push(new Particle(this.x, this.y, this.color, 5, 1.0));
+                }
+                particles.push(new Particle(this.x, this.y, '#aa0000', 2, 3.0)); // Blood pool
+
+                // Drop Loot
+                items.push(new Item(this.x, this.y, 'health'));
+                if(Math.random() > 0.5) items.push(new Item(this.x + 20, this.y, this.weaponKey));
+
+                // Logic
+                if (attacker && !attacker.isBot) {
+                    attacker.kills++;
+                    addKillFeed(`你 擊殺了 機器人${Math.floor(Math.random()*1000)}`, true);
+                    screenShake = 10;
+                } else if (!this.isBot) {
+                    endGame(false, attacker ? "被擊敗了" : "死於毒圈");
+                } else if (attacker && attacker.isBot) {
+                    // Bot killed bot
+                    // addKillFeed(`Bot killed Bot`);
+                }
+            }
+
+            shoot() {
+                if (this.reloadTimer > 0 || this.shootCooldown > 0) return;
+                
+                if (this.ammo <= 0) {
+                    this.reload();
+                    return;
+                }
+
+                this.ammo--;
+                if(!this.isBot) updateWeaponUI();
+                
+                this.shootCooldown = this.weapon.fireRate;
+                this.muzzleFlash = 1;
+
+                // Recoil / Shake
+                if(!this.isBot) screenShake = this.weaponKey === 'sniper' ? 10 : (this.weaponKey === 'shotgun' ? 5 : 2);
+
+                // Create Bullets
+                for(let i=0; i<this.weapon.count; i++) {
+                    const spread = (Math.random() - 0.5) * this.weapon.spread;
+                    const angle = this.angle + spread;
+                    bullets.push(new Bullet(
+                        this.x + Math.cos(this.angle)*30, 
+                        this.y + Math.sin(this.angle)*30, 
+                        angle, 
+                        this.weapon.speed, 
+                        this.weapon.damage, 
+                        this.weapon.range,
+                        this
+                    ));
+                }
+            }
+
+            reload() {
+                if (this.reloadTimer > 0 || this.ammo === this.weapon.ammo) return;
+                this.reloadTimer = this.weaponKey === 'shotgun' ? 2.5 : 1.5; // Shotgun slower
+                if(!this.isBot) addMessage("換彈中...");
+            }
+
+            updateAI(dt) {
+                this.aiTimer -= dt;
+                const dZone = Vector.dist(this.x, this.y, zone.x, zone.y);
+                const safe = dZone < zone.radius;
+
+                // 1. Survival: Run to zone
+                if (!safe) {
+                    this.aiState = 'run_zone';
+                }
+                // 2. Combat: Look for enemies
+                else if (this.aiTimer <= 0 || this.aiState === 'wander') {
+                    // Scan
+                    let closest = null;
+                    let minDist = 700;
+                    
+                    for(let e of entities) {
+                        if (e === this || e.dead) continue;
+                        const d = Vector.dist(this.x, this.y, e.x, e.y);
+                        if (d < minDist) {
+                            minDist = d;
+                            closest = e;
+                        }
+                    }
+
+                    if (closest) {
+                        this.aiState = 'combat';
+                        this.targetEntity = closest;
+                        this.aiTimer = 1;
+                    } else {
+                        this.aiState = 'wander';
+                        this.targetX = this.x + (Math.random()-0.5)*1000;
+                        this.targetY = this.y + (Math.random()-0.5)*1000;
+                        this.aiTimer = 3;
+                    }
+                }
+
+                // Action
+                let mx=0, my=0;
+                
+                if (this.aiState === 'run_zone') {
+                    const ang = Math.atan2(zone.y - this.y, zone.x - this.x);
+                    mx = Math.cos(ang);
+                    my = Math.sin(ang);
+                    this.angle = ang;
+                }
+                else if (this.aiState === 'combat' && this.targetEntity && !this.targetEntity.dead) {
+                    const d = Vector.dist(this.x, this.y, this.targetEntity.x, this.targetEntity.y);
+                    const ang = Math.atan2(this.targetEntity.y - this.y, this.targetEntity.x - this.x);
+                    this.angle = ang;
+
+                    // Engage Logic based on weapon
+                    let idealDist = 400;
+                    if(this.weaponKey === 'shotgun') idealDist = 150;
+                    if(this.weaponKey === 'sniper') idealDist = 700;
+
+                    if (d > idealDist) {
+                        mx = Math.cos(ang);
+                        my = Math.sin(ang);
+                    } else if (d < idealDist - 100) {
+                        mx = -Math.cos(ang);
+                        my = -Math.sin(ang);
+                    } else {
+                        // Strafe
+                        mx = Math.cos(ang + Math.PI/2) * (Math.sin(Date.now()/500));
+                        my = Math.sin(ang + Math.PI/2) * (Math.sin(Date.now()/500));
+                    }
+
+                    // Shoot logic with raycast check (simplified)
+                    if (d < this.weapon.range && Math.random() < 0.05) {
+                        this.shoot();
+                    }
+                }
+                else { // Wander
+                    const ang = Math.atan2(this.targetY - this.y, this.targetX - this.x);
+                    const d = Vector.dist(this.x, this.y, this.targetX, this.targetY);
+                    if(d > 20) {
+                        mx = Math.cos(ang);
+                        my = Math.sin(ang);
+                        this.angle = ang;
+                    }
+                }
+
+                // Apply Move
+                if (mx || my) {
+                    let nx = this.x + mx * this.speed * dt;
+                    let ny = this.y + my * this.speed * dt;
+                    if (!checkCollision(nx, ny, this.radius)) {
+                        this.x = nx;
+                        this.y = ny;
+                        this.vx = mx; 
+                        this.vy = my;
+                    }
+                } else {
+                    this.vx = 0; this.vy = 0;
+                }
+            }
+        }
+
+        class Bullet extends Entity {
+            constructor(x, y, angle, speed, damage, range, owner) {
+                super(x, y, 4);
+                this.vx = Math.cos(angle) * speed;
+                this.vy = Math.sin(angle) * speed;
+                this.damage = damage;
+                this.range = range;
+                this.distTraveled = 0;
+                this.owner = owner;
+                this.color = '#ffff00';
+            }
+            update(dt) {
+                const moveDist = Math.hypot(this.vx, this.vy) * dt;
+                this.x += this.vx * dt;
+                this.y += this.vy * dt;
+                this.distTraveled += moveDist;
+
+                if (this.distTraveled >= this.range) {
+                    this.dead = true;
+                    particles.push(new Particle(this.x, this.y, '#fff', 1, 0.2));
+                    return;
+                }
+
+                // Hits
+                // Obstacles
+                for(let obs of obstacles) {
+                    if (Vector.dist(this.x, this.y, obs.x, obs.y) < obs.radius) {
+                        this.dead = true;
+                        particles.push(new Particle(this.x, this.y, '#8B4513', 2, 0.3)); // Wood chip
+                        return;
+                    }
+                }
+
+                // Entities
+                for(let e of entities) {
+                    if (e === this.owner || e.dead) continue;
+                    if (Vector.dist(this.x, this.y, e.x, e.y) < e.radius + 5) {
+                        this.dead = true;
+                        e.takeDamage(this.damage, this.owner, 'bullet');
+                        return;
+                    }
+                }
+            }
+        }
+
+        class Item extends Entity {
+            constructor(x, y, type) {
+                super(x, y, 15);
+                this.type = type; // 'health', 'ak47', 'shotgun', 'sniper'
+                this.bob = Math.random() * Math.PI;
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color, speed, life) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.life = life;
+                this.maxLife = life;
+                const a = Math.random() * Math.PI * 2;
+                const s = Math.random() * speed * 60;
+                this.vx = Math.cos(a) * s;
+                this.vy = Math.sin(a) * s;
+                this.size = Math.random() * 4 + 2;
+            }
+            update(dt) {
+                this.x += this.vx * dt;
+                this.y += this.vy * dt;
+                this.life -= dt;
+                this.vx *= 0.95;
+                this.vy *= 0.95;
+                this.size *= 0.95;
+            }
+        }
+
+        // --- Core Functions ---
+
+        function init() {
+            window.addEventListener('resize', resize);
+            resize();
+            
+            // Input
+            window.addEventListener('keydown', e => {
+                keys[e.code] = true;
+                if(e.code === 'KeyR' && player) player.reload();
+                if(e.code === 'KeyF' && player) tryPickup();
+            });
+            window.addEventListener('keyup', e => keys[e.code] = false);
+            window.addEventListener('mousedown', () => mouse.down = true);
+            window.addEventListener('mouseup', () => mouse.down = false);
+            window.addEventListener('mousemove', e => {
+                mouse.x = e.clientX;
+                mouse.y = e.clientY;
+            });
+
+            requestAnimationFrame(loop);
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        function startGame() {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over-screen').classList.add('hidden');
+            
+            // Generate World
+            entities = [];
+            bullets = [];
+            particles = [];
+            items = [];
+            obstacles = [];
+            
+            // Obstacles
+            for(let i=0; i<250; i++) {
+                obstacles.push({
+                    x: Math.random() * CONFIG.worldSize,
+                    y: Math.random() * CONFIG.worldSize,
+                    radius: 30 + Math.random()*40,
+                    type: Math.random() > 0.2 ? 'tree' : 'crate'
+                });
+            }
+
+            // Loot
+            for(let i=0; i<100; i++) {
+                const types = ['health', 'health', 'ak47', 'ak47', 'shotgun', 'sniper'];
+                items.push(new Item(
+                    Math.random() * CONFIG.worldSize,
+                    Math.random() * CONFIG.worldSize,
+                    types[Math.floor(Math.random()*types.length)]
+                ));
+            }
+
+            // Player
+            player = new Character(CONFIG.worldSize/2, CONFIG.worldSize/2, false);
+            entities.push(player);
+
+            // Bots
+            for(let i=0; i<CONFIG.botCount; i++) {
+                let bx, by;
+                do {
+                    bx = Math.random() * CONFIG.worldSize;
+                    by = Math.random() * CONFIG.worldSize;
+                } while(Vector.dist(bx, by, player.x, player.y) < 500);
+                entities.push(new Character(bx, by, true));
+            }
+
+            // Zone
+            zone = {
+                x: CONFIG.worldSize/2,
+                y: CONFIG.worldSize/2,
+                radius: CONFIG.worldSize * 0.8,
+                targetRadius: CONFIG.worldSize * 0.6,
+                timer: 10,
+                state: 'wait',
+                damage: 5
+            };
+
+            camera.x = player.x - canvas.width/2;
+            camera.y = player.y - canvas.height/2;
+            
+            gameActive = true;
+            killFeed = [];
+            addMessage("跳傘完成! 尋找武器!");
+            updateWeaponUI();
+            updateHealthUI();
+        }
+
+        function checkCollision(x, y, r) {
+            if (x < r || x > CONFIG.worldSize - r || y < r || y > CONFIG.worldSize - r) return true;
+            for(let o of obstacles) {
+                if(Vector.dist(x, y, o.x, o.y) < o.radius + r - 5) return true; // Loose collision
+            }
+            return false;
+        }
+
+        function tryPickup() {
+            if (!player || player.dead) return;
+            for(let i=0; i<items.length; i++) {
+                const item = items[i];
+                if(Vector.dist(player.x, player.y, item.x, item.y) < 50) {
+                    if(item.type === 'health') {
+                        if(player.health >= 100) { addMessage("生命值已滿"); return; }
+                        player.health = Math.min(100, player.health + 30);
+                        addMessage("使用急救包 +30 HP");
+                        updateHealthUI();
+                    } else {
+                        // Weapon
+                        player.equip(item.type);
+                    }
+                    items.splice(i, 1);
+                    return;
+                }
+            }
+        }
+
+        function loop(timestamp) {
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.1);
+            lastTime = timestamp;
+
+            if (gameActive) {
+                update(dt);
+                draw();
+            } else {
+                // simple idle background anim?
+                // For now, nothing
+            }
+
+            requestAnimationFrame(loop);
+        }
+
+        function update(dt) {
+            // Zone Logic
+            if(zone.state === 'wait') {
+                zone.timer -= dt;
+                if(zone.timer <= 0) {
+                    zone.state = 'shrink';
+                    addMessage("毒圈開始收縮!");
+                }
+            } else if(zone.state === 'shrink') {
+                zone.radius -= dt * 25; // speed
+                if(zone.radius <= zone.targetRadius) {
+                    zone.state = 'wait';
+                    zone.targetRadius *= 0.6;
+                    zone.timer = 15;
+                    if(zone.targetRadius < 50) zone.targetRadius = 0;
+                }
+            }
+
+            // Player Control
+            if (!player.dead) {
+                let mx = 0, my = 0;
+                if(keys['KeyW']) my -= 1;
+                if(keys['KeyS']) my += 1;
+                if(keys['KeyA']) mx -= 1;
+                if(keys['KeyD']) mx += 1;
+                
+                if (mx || my) {
+                    const len = Math.hypot(mx, my);
+                    mx /= len; my /= len;
+                    let nx = player.x + mx * player.speed * dt;
+                    let ny = player.y + my * player.speed * dt;
+                    if (!checkCollision(nx, ny, player.radius)) {
+                        player.x = nx; player.y = ny;
+                    }
+                }
+                
+                // Aim
+                const worldMouseX = mouse.x + camera.x;
+                const worldMouseY = mouse.y + camera.y;
+                player.angle = Math.atan2(worldMouseY - player.y, worldMouseX - player.x);
+
+                // Auto Fire for Machine Gun
+                if (mouse.down && player.weapon.auto) player.shoot();
+                else if (mouse.down && !player.clickLocked) {
+                    player.shoot();
+                    player.clickLocked = true;
+                }
+                if (!mouse.down) player.clickLocked = false;
+            }
+
+            // Update All Entities
+            entities.forEach(e => e.update(dt));
+            bullets.forEach(b => b.update(dt));
+            particles.forEach(p => p.update(dt));
+            items.forEach(i => i.bob += dt*5);
+
+            // Cleanup
+            bullets = bullets.filter(b => !b.dead);
+            particles = particles.filter(p => p.life > 0);
+            const aliveBots = entities.filter(e => !e.dead && e.isBot).length;
+            document.getElementById('alive-num').innerText = aliveBots + (player.dead ? 0 : 1);
+
+            if (aliveBots === 0 && !player.dead) {
+                endGame(true, "VICTORY");
+            }
+
+            // Smooth Camera
+            if(!player.dead) {
+                let targetCamX = player.x - canvas.width/2;
+                let targetCamY = player.y - canvas.height/2;
+                // Add mouse peek
+                const mx = (mouse.x - canvas.width/2) * 0.3;
+                const my = (mouse.y - canvas.height/2) * 0.3;
+                targetCamX += mx;
+                targetCamY += my;
+
+                camera.x += (targetCamX - camera.x) * 5 * dt;
+                camera.y += (targetCamY - camera.y) * 5 * dt;
+            }
+
+            // Screen Shake Decay
+            if(screenShake > 0) {
+                screenShake *= 0.9;
+                if(screenShake < 0.5) screenShake = 0;
+            }
+        }
+
+        function draw() {
+            // Shake
+            let shakeX = (Math.random()-0.5) * screenShake;
+            let shakeY = (Math.random()-0.5) * screenShake;
+
+            ctx.save();
+            ctx.translate(-camera.x + shakeX, -camera.y + shakeY);
+
+            // 1. Ground
+            ctx.fillStyle = '#2d3e23'; // Darker dirt/grass
+            ctx.fillRect(camera.x, camera.y, canvas.width, canvas.height);
+            
+            // Grid Lines (World)
+            ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            // Optimize: only draw visible grid
+            const startX = Math.floor(camera.x / CONFIG.tileSize) * CONFIG.tileSize;
+            const startY = Math.floor(camera.y / CONFIG.tileSize) * CONFIG.tileSize;
+            for(let x=startX; x < camera.x + canvas.width + CONFIG.tileSize; x += CONFIG.tileSize) {
+                ctx.moveTo(x, 0); ctx.lineTo(x, CONFIG.worldSize);
+            }
+            for(let y=startY; y < camera.y + canvas.height + CONFIG.tileSize; y += CONFIG.tileSize) {
+                ctx.moveTo(0, y); ctx.lineTo(CONFIG.worldSize, y);
+            }
+            ctx.stroke();
+
+            // World Borders
+            ctx.strokeStyle = '#ff0000';
+            ctx.lineWidth = 5;
+            ctx.strokeRect(0, 0, CONFIG.worldSize, CONFIG.worldSize);
+
+            // 2. Decor (Ground level)
+            // Blood stains could go here
+
+            // 3. Items
+            items.forEach(item => {
+                const float = Math.sin(item.bob) * 5;
+                ctx.save();
+                ctx.translate(item.x, item.y + float);
+                
+                // Shadow
+                ctx.fillStyle = 'rgba(0,0,0,0.4)';
+                ctx.beginPath();
+                ctx.ellipse(0, 15 - float, 10, 5, 0, 0, Math.PI*2);
+                ctx.fill();
+
+                if (item.type === 'health') {
+                    ctx.fillStyle = '#fff';
+                    ctx.fillRect(-10, -10, 20, 20);
+                    ctx.fillStyle = '#f00';
+                    ctx.fillRect(-3, -7, 6, 14);
+                    ctx.fillRect(-7, -3, 14, 6);
+                } else {
+                    // Gun Icon
+                    const w = WEAPONS[item.type];
+                    ctx.fillStyle = w.color;
+                    ctx.beginPath();
+                    ctx.moveTo(-15, -5);
+                    ctx.lineTo(15, -5);
+                    ctx.lineTo(15, 5);
+                    ctx.lineTo(-5, 5);
+                    ctx.lineTo(-5, 10);
+                    ctx.lineTo(-10, 10);
+                    ctx.lineTo(-10, 5);
+                    ctx.lineTo(-15, 5);
+                    ctx.fill();
+                    // Glow
+                    ctx.shadowColor = w.color;
+                    ctx.shadowBlur = 10;
+                    ctx.strokeStyle = '#fff';
+                    ctx.stroke();
+                    ctx.shadowBlur = 0;
+                }
+                ctx.restore();
+            });
+
+            // 4. Dead Bodies (Simple X)
+            entities.filter(e => e.dead).forEach(e => {
+                ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                ctx.beginPath();
+                ctx.arc(e.x, e.y, 20, 0, Math.PI*2);
+                ctx.fill();
+            });
+
+            // 5. Active Entities
+            entities.filter(e => !e.dead).forEach(e => drawCharacter(e));
+
+            // 6. Bullets
+            bullets.forEach(b => {
+                ctx.save();
+                ctx.translate(b.x, b.y);
+                ctx.rotate(Math.atan2(b.vy, b.vx));
+                ctx.fillStyle = '#ffffaa';
+                ctx.fillRect(-10, -2, 20, 4);
+                ctx.restore();
+            });
+
+            // 7. Particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life / p.maxLife;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+                ctx.fill();
+                ctx.globalAlpha = 1.0;
+            });
+
+            // 8. Obstacles (Trees overlap players)
+            obstacles.forEach(o => {
+                ctx.save();
+                ctx.translate(o.x, o.y);
+                if (o.type === 'crate') {
+                    ctx.fillStyle = '#5d4037';
+                    ctx.fillRect(-25, -25, 50, 50);
+                    ctx.fillStyle = '#795548'; // Top light
+                    ctx.fillRect(-20, -20, 40, 40);
+                    // Tarp
+                    ctx.fillStyle = '#388e3c';
+                    ctx.beginPath();
+                    ctx.moveTo(-26, -26); ctx.lineTo(0, 0); ctx.lineTo(26, -26);
+                    ctx.fill();
+                } else {
+                    // Tree
+                    // Trunk
+                    ctx.fillStyle = '#3e2723';
+                    ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI*2); ctx.fill();
+                    // Leaves (multiple circles)
+                    ctx.fillStyle = 'rgba(46, 125, 50, 0.9)';
+                    ctx.beginPath(); ctx.arc(0, -20, 40, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = 'rgba(56, 142, 60, 0.8)';
+                    ctx.beginPath(); ctx.arc(-20, -10, 30, 0, Math.PI*2); ctx.fill();
+                    ctx.beginPath(); ctx.arc(20, -10, 30, 0, Math.PI*2); ctx.fill();
+                }
+                ctx.restore();
+            });
+
+            // 9. Zone
+            ctx.beginPath();
+            ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI*2);
+            ctx.rect(CONFIG.worldSize + 5000, -5000, -CONFIG.worldSize - 10000, CONFIG.worldSize + 10000);
+            ctx.fillStyle = 'rgba(0, 100, 255, 0.25)';
+            ctx.fill("evenodd");
+            
+            ctx.beginPath();
+            ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI*2);
+            ctx.strokeStyle = '#00aaff';
+            ctx.lineWidth = 10;
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        function drawCharacter(c) {
+            ctx.save();
+            ctx.translate(c.x, c.y);
+            ctx.rotate(c.angle);
+
+            // Legs (animation)
+            const legOffset = Math.sin(c.walkAnim) * 5;
+            ctx.fillStyle = '#333';
+            ctx.beginPath(); ctx.arc(-10, legOffset, 8, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(-10, -legOffset, 8, 0, Math.PI*2); ctx.fill();
+
+            // Backpack
+            ctx.fillStyle = '#444';
+            ctx.fillRect(-25, -15, 10, 30);
+
+            // Body
+            ctx.fillStyle = c.color;
+            ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI*2); ctx.fill();
+            // Vest
+            ctx.fillStyle = 'rgba(0,0,0,0.2)';
+            ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI*2); ctx.fill();
+
+            // Head (Helmet)
+            ctx.fillStyle = '#222';
+            ctx.beginPath(); ctx.arc(5, 0, 12, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#444'; // Visor
+            ctx.beginPath(); ctx.arc(5, 0, 10, 0, Math.PI*2); ctx.fill();
+
+            // Arms
+            ctx.fillStyle = c.color;
+            ctx.beginPath(); ctx.arc(5, -15, 7, 0, Math.PI*2); ctx.fill(); // Left
+            ctx.beginPath(); ctx.arc(5, 15, 7, 0, Math.PI*2); ctx.fill();  // Right
+            
+            // Hands holding gun
+            ctx.fillStyle = '#111';
+            ctx.beginPath(); ctx.arc(25, -5, 6, 0, Math.PI*2); ctx.fill();
+
+            // Weapon
+            ctx.fillStyle = c.weapon.color;
+            ctx.fillRect(20, -2, 40, 4); // Barrel
+            ctx.fillStyle = '#000';
+            ctx.fillRect(20, -2, 10, 4); // Stock
+
+            // Muzzle Flash
+            if(c.muzzleFlash > 0) {
+                ctx.fillStyle = `rgba(255, 255, 0, ${c.muzzleFlash})`;
+                ctx.beginPath();
+                ctx.arc(60, 0, 15 + Math.random()*10, 0, Math.PI*2);
+                ctx.fill();
+            }
+
+            ctx.restore();
+
+            // UI Bars above head (only for bots or damaged player)
+            if(c.health < 100) {
+                ctx.save();
+                ctx.translate(c.x, c.y - 40);
+                ctx.fillStyle = '#000';
+                ctx.fillRect(-20, 0, 40, 6);
+                ctx.fillStyle = '#f00';
+                ctx.fillRect(-19, 1, 38 * (c.health/100), 4);
+                ctx.restore();
+            }
+        }
+
+        // --- UI Helpers ---
+
+        function updateWeaponUI() {
+            document.getElementById('weapon-name').innerText = player.weapon.name;
+            document.getElementById('weapon-name').style.color = player.weapon.color;
+            document.getElementById('ammo-num').innerText = player.ammo;
+            
+            // Show item labels near player
+            // Removed for simplicity, using F key logic
+        }
+
+        function updateHealthUI() {
+            const bar = document.getElementById('health-bar');
+            bar.style.width = player.health + '%';
+        }
+
+        function addMessage(msg) {
+            const el = document.getElementById('message-area');
+            el.innerText = msg;
+            el.style.opacity = 1;
+            setTimeout(() => el.style.opacity = 0, 2000);
+        }
+
+        function addKillFeed(msg, highlight) {
+            const feed = document.getElementById('kill-feed');
+            const div = document.createElement('div');
+            div.className = 'kill-msg';
+            div.innerHTML = msg;
+            if(highlight) div.style.color = '#ffcc00';
+            feed.appendChild(div);
+            if(feed.children.length > 5) feed.removeChild(feed.firstChild);
+        }
+
+        function endGame(win, reason) {
+            gameActive = false;
+            document.getElementById('game-over-screen').classList.remove('hidden');
+            document.getElementById('end-title').innerText = win ? "WINNER WINNER!" : "BETTER LUCK NEXT TIME";
+            document.getElementById('end-title').style.color = win ? "#ffcc00" : "#fff";
+            document.getElementById('end-reason').innerText = reason;
+            document.getElementById('kill-count').innerText = player.kills;
+        }
+
+        init();
+
+    </script>
+</body>
+</html>
